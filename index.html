@@ -21,140 +21,64 @@ button:hover { background: #104f4a; } button:disabled { opacity: .8; cursor: pro
 input:focus-visible,button:focus-visible { outline: 3px solid #237f91; outline-offset: 3px; }
 #status { display: block; margin-top: .8rem; line-height: 1.5; color: #81352a; } #status:empty { margin:0; }
 </style></head><body><main aria-labelledby="title">
-<h1 id="title">BIKO 임상데이터 실습</h1><p>실습문서와 R·합성데이터 파일을 열려면 수업에서 안내받은 접속코드를 입력하세요.</p>
+<h1 id="title">BIKO 임상데이터 실습</h1><p>실습문서를 열려면 수업에서 안내받은 접속코드를 입력하세요.</p>
 <form id="unlock"><label for="pass">접속코드 (대시 포함)</label>
 <input id="pass" type="password" placeholder="0000-0000-0000" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" required>
 <button type="submit">실습문서 열기</button><output id="status" role="status" aria-live="polite"></output></form>
 <noscript>실습문서를 열려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
-</main><script id="encrypted-payload" type="application/json">{"iterations":600000,"salt":"/Zi4L0MeZMc/ZTASqoKTew==","version":"fd98b82f431e64c7","checkNonce":"IDufy/VZ6d4jujW7","check":"Lj/aaRI7oKy+SYP7YHyR++ElrOg=","guideNonce":"z5jgJQsBBSJos2NW","zipNonce":"dfcenMrVJRZP1QRN","parts":["materials-01.enc","materials-02.enc"]}</script>
-<script>
-(() => {
+</main><script id="encrypted-payload" type="application/json">{"iterations":600000,"salt":"54RYPW/RDw5s7OJmzqK18Q==","version":"a46a115d5080173a","checkNonce":"FizWu1QtU0MWArwP","check":"S9D2drsXOGVlAJTKgc/rG3wpwMM=","guideNonce":"brzjxsQPDu1mzHV6"}</script><script>(() => {
   'use strict';
   const bundle = JSON.parse(document.getElementById('encrypted-payload').textContent);
-  const encoder = new TextEncoder();
-  const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
   const form = document.getElementById('unlock');
   const input = document.getElementById('pass');
-  const submit = form.querySelector('button');
+  const button = form.querySelector('button');
   const status = document.getElementById('status');
-  const directory = new URL('.', location.href);
-
-  function decrypt(key, nonce, bytes, item) {
-    return crypto.subtle.decrypt({
-      name: 'AES-GCM', iv: decode(nonce), additionalData: encoder.encode(item)
-    }, key, bytes);
-  }
-
-  async function studentZip(key) {
-    const parts = [];
-    let total = 0;
-    for (const name of bundle.parts) {
-      const response = await fetch(new URL(name + '?v=' + bundle.version, directory));
-      if (!response.ok) throw new Error('File unavailable');
-      const part = new Uint8Array(await response.arrayBuffer());
-      parts.push(part);
-      total += part.byteLength;
-    }
-    const buffer = new Uint8Array(total);
-    let offset = 0;
-    for (const part of parts) {
-      buffer.set(part, offset);
-      offset += part.byteLength;
-    }
-    const plain = await decrypt(key, bundle.zipNonce, buffer, 'materials.zip');
-    return new File([plain], 'materials.zip', {type:'application/zip'});
-  }
-
-  function wireDownloads(key) {
-    const notice = document.createElement('div');
-    notice.setAttribute('role', 'status');
-    notice.setAttribute('aria-live', 'polite');
-    Object.assign(notice.style, {
-      position:'fixed', right:'1rem', bottom:'1rem', zIndex: 9999,
-      padding:'.8rem 1rem', background:'#173f42', color:'white', borderRadius:'4px',
-      font:'15px/1.6 "Malgun Gothic", sans-serif', maxWidth:'min(24rem, 90vw)'
-    });
-    notice.hidden = true;
-    document.body.appendChild(notice);
-    let shared;
-    window.BIKOStudentFile = () => {
-      if (!shared) shared = studentZip(key).catch(err => {shared = undefined; throw err;});
-      return shared;
-    };
-    let pending = false;
-    let cachedUrl;
-    let hideTimer;
-    document.addEventListener('click', async event => {
-      const link = event.target.closest?.('a[href="materials.zip"]');
-      if (!link) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (pending) return;
-      pending = true;
-      clearTimeout(hideTimer);
-      notice.hidden = false;
-      notice.textContent = '실습 파일을 내려받고 있습니다…';
-      try {
-        cachedUrl ||= URL.createObjectURL(await window.BIKOStudentFile());
-        const download = document.createElement('a');
-        download.href = cachedUrl;
-        download.download = 'materials.zip';
-        document.body.appendChild(download);
-        download.click();
-        download.remove();
-        notice.textContent = '실습 ZIP 파일 다운로드를 시작했습니다.';
-        hideTimer = setTimeout(() => { notice.hidden = true; }, 4000);
-      } catch {
-        notice.textContent = '실습 ZIP을 내려받지 못했습니다. 인터넷 연결을 확인한 뒤 다운로드를 다시 눌러 주세요.';
-      } finally {
-        pending = false;
-      }
-    }, true);
-  }
-
+  const encoder = new TextEncoder();
+  const bytes = value => Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+  const decrypt = (key, nonce, data, label) => crypto.subtle.decrypt({
+    name: 'AES-GCM', iv: bytes(nonce), additionalData: encoder.encode(label)
+  }, key, data);
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (submit.disabled) return;
-    if (!window.crypto || !crypto.subtle) {
-      status.textContent = '안전한 연결(HTTPS)에서 실습 페이지를 열어 주세요.';
-      return;
-    }
-    const pass = input.value.trim();
-    if (!/^\d{4}-\d{4}-\d{4}$/.test(pass)) {
+    if (button.disabled) return;
+    const code = input.value.trim();
+    if (!/^\d{4}-\d{4}-\d{4}$/.test(code)) {
       status.textContent = '접속코드의 숫자 12자리와 대시 2개를 확인해 주세요.';
       input.focus();
       return;
     }
-    submit.disabled = true;
-    status.textContent = '실습문서를 열고 있습니다…';
+    if (!window.crypto?.subtle || !window.DecompressionStream) {
+      status.textContent = '최신 브라우저에서 HTTPS 실습 페이지를 열어 주세요.';
+      return;
+    }
+    button.disabled = true;
+    let verified = false;
     try {
-      const material = await crypto.subtle.importKey('raw', encoder.encode(pass), 'PBKDF2', false, ['deriveKey']);
+      status.textContent = '접속코드를 확인하고 있습니다.';
+      const material = await crypto.subtle.importKey('raw', encoder.encode(code), 'PBKDF2', false, ['deriveKey']);
       const key = await crypto.subtle.deriveKey({
-        name:'PBKDF2', hash:'SHA-256', salt:decode(bundle.salt), iterations:bundle.iterations
-      }, material, {name:'AES-GCM', length:256}, false, ['decrypt']);
-      await decrypt(key, bundle.checkNonce, decode(bundle.check), 'code-check');
-      status.textContent = '강의록과 실습문서를 불러오고 있습니다…';
-      let plain;
-      try {
-        const response = await fetch(new URL('guide.enc?v=' + bundle.version, directory));
-        if (!response.ok) throw Error('guide fetch failed');
-        const zipped = await decrypt(key, bundle.guideNonce, await response.arrayBuffer(), 'guide.html.gz');
-        plain = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-      } catch {
-        status.textContent = '문서를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.';
-        return;
-      }
-      const html = new TextDecoder('utf-8', {fatal:true}).decode(plain);
+        name: 'PBKDF2', hash: 'SHA-256', salt: bytes(bundle.salt), iterations: bundle.iterations
+      }, material, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+      await decrypt(key, bundle.checkNonce, bytes(bundle.check), 'code-check');
+      verified = true;
+      status.textContent = '실습문서를 열고 있습니다.';
+      const url = new URL('guide.enc', location.href);
+      url.searchParams.set('v', bundle.version);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Guide unavailable');
+      const plain = await decrypt(key, bundle.guideNonce, await response.arrayBuffer(), 'guide.html.gz');
+      const stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const html = await new Response(stream).text();
       document.open();
       document.write(html);
       document.close();
-      wireDownloads(key);
     } catch {
-      status.textContent = '접속코드를 확인한 뒤 다시 입력해 주세요.';
-      input.focus();
-      input.select();
+      status.textContent = verified
+        ? '실습문서를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.'
+        : '접속코드를 확인한 뒤 다시 입력해 주세요.';
+      if (!verified) { input.focus(); input.select(); }
     } finally {
-      submit.disabled = false;
+      button.disabled = false;
     }
   });
 })();
